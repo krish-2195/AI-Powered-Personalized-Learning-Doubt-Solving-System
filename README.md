@@ -1,84 +1,145 @@
 # AI-Powered Personalized Learning & Doubt Solving System
 
-> **Status: 100% COMPLETE & PRODUCTION-READY**
-> The platform is fully wired to live PostgreSQL/MongoDB endpoints, and the Gemini 2.5 ML backend is dynamically handling personalized quiz generation and real-time student evaluation without any mock data.
+An adaptive learning platform for computer science students. It finds the topics a student is weak in, recommends what to study next, and gives them an AI tutor that already knows where they are struggling.
 
-An advanced adaptive learning platform that bridges the gap between static educational content and highly personalized AI tutoring. This system utilizes a hybrid Machine Learning (Random Forest) and Generative AI (Google Gemini 2.5) architecture to provide continuous, dynamic student evaluation and intervention.
+**FastAPI · PostgreSQL · MongoDB · React + TypeScript · scikit-learn · Google Gemini**
 
-## 🚀 Key Features
-- **Predictive Analytics (ML)**: Random Forest model evaluates student performance in real-time, classifying mastery into 'Weak', 'Moderate', or 'Strong'.
-- **Generative AI Tutor**: Context-aware doubt solving using Gemini 2.5 Flash, dynamically injected with the student's ML performance state.
-- **Dynamic Quizzing**: Generates personalized quizzes on-the-fly when the static question bank is exhausted.
-- **Knowledge Graph**: Enforces strict pedagogical prerequisites (e.g., Arrays -> Linked Lists -> Trees) using `networkx`.
-- **Recommendation Engine**: Suggests optimal learning paths based on identified knowledge gaps.
-- **Admin Dashboard**: Comprehensive monitoring of ML metrics, version history, and platform usage.
+![Student dashboard showing weak topics, average score and exam readiness](docs/screenshots/dashboard.jpg)
 
-## 🏗 System Architecture
-The platform utilizes a modern, decoupled client-server architecture with a Polyglot Database strategy.
+| Practice quiz with the student's weak-topic context | Performance analytics by topic |
+|---|---|
+| ![Practice quiz](docs/screenshots/quiz.jpg) | ![Performance analytics](docs/screenshots/analytics.jpg) |
 
-- **Frontend**: React (Vite), TailwindCSS, Recharts.
-- **Backend**: FastAPI (Python), providing asynchronous high-performance endpoints.
-- **Machine Learning**: Scikit-Learn (Random Forest v8).
-- **Generative AI**: Google Generative AI (Gemini) SDK.
-- **Data Persistence**: 
-  - **PostgreSQL**: Relational schema for ACID-compliant structured data (Users, Topics, Quiz Attempts).
-  - **MongoDB**: Unstructured, high-volume data (Chat History, Recommendation Logs).
+*Screenshots are from a local run with a demo student account.*
 
-*(See `docs/architecture_diagram.html` for a detailed visual architecture).*
+## What it does
 
-## 📊 Dataset & ML Pipeline
-To overcome the "Cold Start" problem, a custom synthetic educational dataset designed specifically for our AI Learn platform was developed. This is formally referred to as the **Synthetic Learning Behaviour Dataset (SLBD)**.
-- **Why SLBD?**: Public datasets (like xAPI-Edu-Data) lacked platform-specific features (e.g., prerequisite mastery, chatbot interactions). We engineered the SLBD around our platform's learning behaviour, using xAPI only as a structural baseline.
-- **Dataset Size**: 4007 records generated from a pool of synthetic student profiles simulating hidden ability and engagement traits.
-- **Features**: 13 features including `quiz_accuracy`, `ewma_accuracy`, `prerequisite_mastery`, `avg_time_per_question`, `study_duration`, `chatbot_questions`.
-- **Target**: Mastery Label (`Weak`, `Moderate`, `Strong`).
-- **Model Evaluation**: 99.4% Overall Accuracy on the test validation set. Gaussian noise was injected to simulate natural human variation and prevent overfitting.
-- **Model Evolution**: As real student data is collected automatically, it is merged with the SLBD. The production model transitions from synthetic data to predominantly real student data through an automated retraining pipeline.
+- **Weak-topic detection:** after every quiz, a Random Forest model labels the topic Weak, Moderate or Strong and gives the reasons, such as low accuracy or a weak prerequisite.
+- **AI tutor:** answers doubts with Gemini, using the student's own performance as context.
+- **Quizzes:** uses a bank of 409 questions first, and asks Gemini for new ones only when the bank does not have enough.
+- **Knowledge graph:** 233 topic relationships in NetworkX, used to find the prerequisites a student is missing.
+- **Recommendations:** ranks learning resources with TF-IDF, cosine similarity and popularity.
+- **Three roles:** separate areas for students, instructors and admins.
 
-## 🧠 Knowledge Graph & AI Tutor
-- **Knowledge Graph**: Maps topic dependencies to prevent students from accessing advanced topics (e.g., Trees) without mastering prerequisites (e.g., Arrays).
-- **AI Tutor**: When a student asks a question, the backend retrieves their ML mastery state and KG gaps, injecting them into the Gemini System Prompt. This forces the LLM to tailor explanations (e.g., "Use simple analogies because this student is weak at Arrays").
+## How the AI tutor works
 
-## 🔒 Security
-- **Authentication**: JWT-based stateless authentication.
-- **Password Hashing**: Bcrypt with salt generation.
-- **CORS & Middleware**: Strict origin validation and rate limiting.
-- **Database Safety**: Parameterized queries via SQLAlchemy ORM to prevent SQL Injection.
+```mermaid
+flowchart LR
+    Q[Student question] --> C[Build context]
+    P[(PostgreSQL:<br/>weak topics, recent quiz)] --> C
+    K[Knowledge graph:<br/>missing prerequisites] --> C
+    R[Recommendations] --> C
+    H[Last 10 messages] --> C
+    C --> G[Gemini model]
+    G -. on failure .-> F[Fallback model]
+    G --> A[Answer]
+    F --> A
+    A --> L[(Log: model, tokens,<br/>latency, status)]
+```
 
-## ⚡ Performance & Testing
-- **Login Latency**: ~180ms
-- **Dashboard Load**: ~240ms
-- **ML Inference**: ~110ms
-- **Gemini AI Generation**: ~3.8s to 5.2s
-- **Recommendation Gen**: ~70ms
+The context goes into the system prompt, so the tutor can adjust its explanation to what each student already knows. Every model call is logged, so usage and failures can be checked later.
 
-## 📸 Screenshots
-*(Add screenshots of your running application here)*
-- `docs/screenshots/dashboard.png`
-- `docs/screenshots/ai_tutor.png`
-- `docs/screenshots/admin_panel.png`
+Code: [`backend/services/ai_tutor.py`](backend/services/ai_tutor.py), [`ml/services/llm_service.py`](ml/services/llm_service.py)
 
-## 🔮 Future Scope
-- **Real-World Deployment**: Scaling to capture thousands of real student records, phasing out synthetic datasets.
-- **Deep Learning Recommendation**: Utilizing collected click-through data to train Collaborative Filtering models.
-- **Voice-to-Text**: Adding audio transcriptions for accessible querying.
+## Weak-topic model
 
-## 🛠 Setup & Installation
-1. **Backend Setup**:
-   ```bash
-   cd backend
-   python -m venv .venv
-   source .venv/bin/activate  # (Windows: .\.venv\Scripts\activate)
-   pip install -r requirements.txt
-   ```
-2. **Frontend Setup**:
-   ```bash
-   cd frontend
-   npm install
-   npm run dev
-   ```
-3. **Environment Variables**: Provide `.env` files for Postgres, MongoDB, and your `GEMINI_API_KEY`.
-4. **Run Server**:
-   ```bash
-   python -m uvicorn backend.main:app --host 0.0.0.0 --port 8000
-   ```
+| | |
+|---|---|
+| Model | Random Forest, 200 trees, max depth 12, balanced class weights |
+| Features | 13, including quiz accuracy, recent accuracy, prerequisite mastery and time per question |
+| Data | 4,000 synthetic records from 600 simulated students |
+| Split | 3,200 training rows, 800 test rows |
+| Test accuracy | About 96–97% |
+
+**How to read that number:** the labels come from the formula that generates the synthetic data, so the score shows the model learned that formula. It does not show how well it would do with real students, which needs real usage data.
+
+<img src="ml/evaluation/confusion_matrix.png" alt="Confusion matrix of the weak-topic model" width="420">
+
+Code: [`ml/training/train_model.py`](ml/training/train_model.py)
+
+## Tech stack
+
+| Part | Tools |
+|---|---|
+| Backend | Python, FastAPI, SQLAlchemy |
+| Frontend | React, TypeScript, Vite, Tailwind CSS, Recharts |
+| Databases | PostgreSQL for users, topics and quizzes; MongoDB for chat history and logs |
+| AI and ML | Google Gemini, scikit-learn, NetworkX |
+| Security | JWT login, bcrypt password hashing, role checks, rate limits on login, chat and quizzes |
+
+## Run it locally
+
+You need Python 3.11, Node.js, PostgreSQL and MongoDB.
+
+**1. Install the backend**
+
+```bash
+git clone https://github.com/krish-2195/AI-Powered-Personalized-Learning-Doubt-Solving-System.git
+cd AI-Powered-Personalized-Learning-Doubt-Solving-System
+python -m venv .venv
+source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+**2. Create a file named `.env` in the project root**
+
+```env
+SECRET_KEY=any-long-random-string
+POSTGRES_PASSWORD=your-postgres-password
+GEMINI_API_KEY=your-gemini-key
+```
+
+The app connects to PostgreSQL as user `postgres` on port 5432, and to MongoDB on port 27017. Without a Gemini key the app still runs and quizzes come from the question bank, but the tutor cannot answer.
+
+**3. Create the database, load the data and train the model**
+
+```bash
+createdb -U postgres -h localhost learning_platform
+python ml/scripts/seed_question_bank.py
+python ml/scripts/seed_content.py
+python ml/training/train_model.py
+```
+
+**4. Start the backend**
+
+```bash
+uvicorn backend.main:app --port 8000
+```
+
+**5. Start the frontend in a second terminal**
+
+```bash
+mkdir -p frontend/src/lib
+git show origin/karan-fixes:src/lib/api.ts > frontend/src/lib/api.ts
+cd frontend
+npm ci
+npm run dev
+```
+
+The first two lines fetch the small API client file, which is currently only on the `karan-fixes` branch.
+
+The app opens at http://localhost:3000 and the API docs are at http://localhost:8000/docs.
+
+New accounts need email verification. If no email service is set up, the backend prints the verification token in its log; open `http://localhost:3000/verify-email?token=<token>` to finish.
+
+## Tests
+
+With the databases running:
+
+```bash
+python -m pytest tests/e2e
+```
+
+These cover the main student, instructor and admin journeys.
+
+## Limitations and next steps
+
+- The model is trained on synthetic data and needs real student data.
+- The tutor uses the student's performance as context, but does not search course material yet. Next: retrieval (RAG) over the learning resources, with sources shown in answers.
+- Tutor answers are not scored automatically yet. Next: a fixed set of test questions to measure answer quality.
+- It runs locally and is not deployed yet.
+
+## Who built it
+
+- **[Krish Patel](https://github.com/krish-2195):** main developer, across the backend, database, machine learning, AI tutor and frontend.
+- **[Karan Patel](https://github.com/KaranPatel001):** contributor: the frontend redesign, video learning features and the streak system.
